@@ -314,12 +314,9 @@
   const DEFAULT_TOKEN = "neymarnacopa";
   // ───────────────────────────────────────────────────────────
 
-  const LS_URL   = "buck_relay_url";
-  const LS_TOKEN = "buck_relay_token";
-
-  // Preenche os campos com os valores fixos (podem ser editados na tela)
-  document.getElementById("relayUrl").value   = localStorage.getItem(LS_URL)   || DEFAULT_URL;
-  document.getElementById("relayToken").value = localStorage.getItem(LS_TOKEN) || DEFAULT_TOKEN;
+  // Preenche os campos sempre com os valores fixos (sem localStorage)
+  document.getElementById("relayUrl").value   = DEFAULT_URL;
+  document.getElementById("relayToken").value = DEFAULT_TOKEN;
 
   let ws = null;
   let reconnTimer = null;
@@ -327,8 +324,6 @@
   function getConfig() {
     const url   = document.getElementById("relayUrl").value.trim();
     const token = document.getElementById("relayToken").value.trim();
-    if (url)   localStorage.setItem(LS_URL,   url);
-    if (token) localStorage.setItem(LS_TOKEN, token);
     return { url, token };
   }
 
@@ -486,14 +481,8 @@
   }
 
   // ── Boot ───────────────────────────────────────────────────
-  // Só conecta automaticamente se já houver configuração salva
-  const savedUrl   = localStorage.getItem(LS_URL)   || "";
-  const savedToken = localStorage.getItem(LS_TOKEN) || "";
-  if (savedUrl && savedToken) {
-    connect();
-  } else {
-    toast("⚙️ Configure a URL e o token do relay para conectar");
-  }
+  // Conecta automaticamente com os valores fixos
+  connect();
 </script>
 </body>
 </html>
