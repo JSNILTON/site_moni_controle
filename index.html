@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Buck Monitor</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow:wght@400;600;700&display=swap');
+
+  :root {
+    --bg:     #0d1117;
+    --bg2:    #161b22;
+    --bg3:    #21262d;
+    --border: #30363d;
+    --green:  #3fb950;
+    --blue:   #58a6ff;
+    --cyan:   #39d353;
+    --yellow: #d29922;
+    --red:    #f85149;
+    --orange: #e3b341;
+    --text:   #e6edf3;
+    --dim:    #8b949e;
+    --accent: #00d4aa;
+    --font-mono: 'Share Tech Mono', monospace;
+    --font-ui:   'Barlow', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    min-height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom, 20px);
+  }
+
+  header {
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .header-title { font-size: 16px; font-weight: 700; color: var(--accent); letter-spacing: 1px; font-family: var(--font-mono); }
+  .status-badge {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 600; letter-spacing: .5px;
+    padding: 4px 10px; border-radius: 20px;
+    border: 1px solid var(--border); background: var(--bg3); transition: all .3s;
+  }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+  .status-badge.ok   { border-color: var(--green);  color: var(--green); }
+  .status-badge.ok   .status-dot { background: var(--green);  box-shadow: 0 0 6px var(--green); }
+  .status-badge.half { border-color: var(--yellow); color: var(--yellow); }
+  .status-badge.half .status-dot { background: var(--yellow); }
+  .status-badge.off  { color: var(--red); }
+
+  main { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+
+  .card { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .card-header {
+    padding: 8px 14px; font-size: 10px; font-weight: 700; letter-spacing: 1.5px;
+    color: var(--dim); background: var(--bg3); border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .metrics { display: grid; grid-template-columns: 1fr 1fr; }
+  .metric {
+    padding: 12px 14px;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  .metric:nth-child(2n)         { border-right: none; }
+  .metric:nth-last-child(-n+2)  { border-bottom: none; }
+  .metric-label { font-size: 10px; color: var(--dim); margin-bottom: 2px; letter-spacing: .5px; }
+  .metric-value { font-family: var(--font-mono); font-size: 22px; line-height: 1; transition: color .3s; }
+  .metric-unit  { font-size: 10px; color: var(--dim); margin-left: 3px; }
+
+  .control-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .input-row { display: flex; gap: 8px; align-items: center; }
+  .input-row label { font-size: 12px; color: var(--dim); white-space: nowrap; min-width: 60px; }
+  input[type="number"], input[type="text"] {
+    flex: 1; background: var(--bg3); border: 1px solid var(--border); border-radius: 6px;
+    color: var(--accent); font-family: var(--font-mono); font-size: 16px;
+    padding: 8px 10px; outline: none; -webkit-appearance: none;
+  }
+  input:focus { border-color: var(--accent); }
+
+  .btn {
+    padding: 10px 18px; border: none; border-radius: 7px;
+    font-family: var(--font-ui); font-size: 13px; font-weight: 700; letter-spacing: .5px;
+    cursor: pointer; transition: opacity .15s, transform .1s; white-space: nowrap;
+  }
+  .btn:active { opacity: .75; transform: scale(.97); }
+  .btn-blue  { background: var(--blue);  color: var(--bg); }
+  .btn-green { background: var(--green); color: var(--bg); }
+  .btn-red   { background: var(--red);   color: var(--bg); }
+  .btn-dim   { background: var(--bg3);   color: var(--dim); border: 1px solid var(--border); }
+  .btn:disabled { opacity: .35; cursor: not-allowed; }
+
+  .rec-row { display: flex; gap: 8px; align-items: center; }
+  .rec-status { flex: 1; font-size: 12px; font-weight: 600; color: var(--dim); display: flex; align-items: center; gap: 6px; }
+  .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+  .rec-status.recording .rec-dot { background: var(--red); animation: pulse 1s infinite; }
+  .rec-status.recording { color: var(--red); }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+  .rec-count { font-family: var(--font-mono); font-size: 20px; color: var(--accent); }
+
+  .eff-container { display: flex; align-items: center; justify-content: center; padding: 14px; gap: 20px; }
+  .ring-wrap { position: relative; width: 100px; height: 100px; }
+  .ring-wrap svg { transform: rotate(-90deg); }
+  .ring-track { fill: none; stroke: var(--bg3); stroke-width: 8; }
+  .ring-fill  { fill: none; stroke: var(--accent); stroke-width: 8; stroke-linecap: round;
+    stroke-dasharray: 283; stroke-dashoffset: 283; transition: stroke-dashoffset .8s ease; }
+  .ring-label { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .ring-val  { font-family: var(--font-mono); font-size: 22px; color: var(--accent); }
+  .ring-unit { font-size: 10px; color: var(--dim); }
+  .eff-details { display: flex; flex-direction: column; gap: 8px; }
+  .eff-row { font-size: 13px; color: var(--dim); }
+  .eff-row span { font-family: var(--font-mono); color: var(--text); margin-left: 4px; }
+
+  /* Config relay */
+  .relay-config { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .relay-row    { display: flex; gap: 8px; align-items: center; }
+  .relay-status { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 4px;
+    background: var(--bg); border: 1px solid var(--border); color: var(--dim); }
+  .relay-status.ok { background: #0d2116; color: var(--green); border-color: var(--green); }
+  .relay-status.err { color: var(--red); border-color: var(--red); }
+
+  #toast {
+    position: fixed; bottom: 30px; left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--bg3); border: 1px solid var(--border); color: var(--text);
+    font-size: 13px; padding: 10px 18px; border-radius: 20px;
+    opacity: 0; pointer-events: none; transition: all .3s; z-index: 999; white-space: nowrap;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  #overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(13,17,23,.85); backdrop-filter: blur(4px);
+    z-index: 200; align-items: center; justify-content: center;
+    flex-direction: column; gap: 14px;
+  }
+  #overlay.show { display: flex; }
+  .overlay-title { font-size: 18px; font-weight: 700; color: var(--accent); }
+  .overlay-sub   { font-size: 13px; color: var(--dim); text-align: center; max-width: 280px; }
+  .spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div id="overlay">
+  <div class="spinner"></div>
+  <div class="overlay-title" id="overlayTitle">Conectando...</div>
+  <div class="overlay-sub" id="overlayMsg">Aguarde enquanto conecta ao servidor</div>
+</div>
+
+<div id="toast"></div>
+
+<header>
+  <div class="header-title">⚡ BUCK MONITOR</div>
+  <div class="status-badge off" id="statusBadge">
+    <div class="status-dot"></div>
+    <span id="statusText">OFFLINE</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- Config do relay -->
+  <div class="card">
+    <div class="card-header">SERVIDOR RELAY</div>
+    <div class="relay-config">
+      <div class="relay-row">
+        <input type="text" id="relayUrl" placeholder="wss://seuapp.up.railway.app" style="font-size:13px;">
+      </div>
+      <div class="relay-row">
+        <input type="text" id="relayToken" placeholder="token de acesso" style="font-size:13px;">
+        <button class="btn btn-blue" onclick="reconnect()" style="padding:8px 14px;font-size:12px;">CONECTAR</button>
+        <span class="relay-status" id="relayStatus">●</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ESP32 -->
+  <div class="card">
+    <div class="card-header">
+      <span>ESP32 — BUCK (PI)</span>
+      <span id="espInd" style="color:var(--red)">●</span>
+    </div>
+    <div class="metrics">
+      <div class="metric">
+        <div class="metric-label">Vout</div>
+        <div class="metric-value" id="vout" style="color:var(--cyan)">—<span class="metric-unit">V</span></div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Vref</div>
+        <div class="metric-value" id="vref" style="color:var(--dim)">—<span class="metric-unit">V</span></div>
+      </div>
+      <div class="metric" style="grid-column:1/-1;border-bottom:none;">
+        <div class="metric-label">Duty Cycle</div>
+        <div class="metric-value" id="duty" style="color:var(--orange)">—<span class="metric-unit">%</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Arduino -->
+  <div class="card">
+    <div class="card-header">
+      <span>ARDUINO — ELETRÓLISE</span>
+      <span id="ardInd" style="color:var(--red)">●</span>
+    </div>
+    <div class="metrics">
+      <div class="metric">
+        <div class="metric-label">V entrada</div>
+        <div class="metric-value" id="v_in" style="color:var(--dim)">—<span class="metric-unit">V</span></div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">V saída</div>
+        <div class="metric-value" id="v_out" style="color:var(--cyan)">—<span class="metric-unit">V</span></div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">I entrada</div>
+        <div class="metric-value" id="i_in" style="color:var(--blue)">—<span class="metric-unit">A</span></div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">I saída</div>
+        <div class="metric-value" id="i_out" style="color:var(--orange)">—<span class="metric-unit">A</span></div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Temperatura</div>
+        <div class="metric-value" id="temp" style="color:var(--red)">—<span class="metric-unit">°C</span></div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">H₂</div>
+        <div class="metric-value" id="h2" style="color:var(--yellow)">—<span class="metric-unit">ppm</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Eficiência -->
+  <div class="card">
+    <div class="card-header">POTÊNCIA & EFICIÊNCIA</div>
+    <div class="eff-container">
+      <div class="ring-wrap">
+        <svg viewBox="0 0 100 100" width="100" height="100">
+          <circle class="ring-track" cx="50" cy="50" r="45"/>
+          <circle class="ring-fill" id="effRing" cx="50" cy="50" r="45"/>
+        </svg>
+        <div class="ring-label">
+          <div class="ring-val" id="eff">—</div>
+          <div class="ring-unit">%</div>
+        </div>
+      </div>
+      <div class="eff-details">
+        <div class="eff-row">P entrada<span id="p_in">— W</span></div>
+        <div class="eff-row">P saída<span id="p_out">— W</span></div>
+        <div class="eff-row">Eficiência<span id="eff2">—%</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controle -->
+  <div class="card">
+    <div class="card-header">CONTROLE ESP32</div>
+    <div class="control-body">
+      <div class="input-row">
+        <label>Vref (V)</label>
+        <input type="number" id="vrefInput" value="12.0" step="0.1" min="0" max="60">
+        <button class="btn btn-blue" onclick="sendVref()">ENVIAR</button>
+      </div>
+      <div class="input-row">
+        <label>Comando</label>
+        <input type="text" id="cmdInput" placeholder="ex: RESET">
+        <button class="btn btn-dim" onclick="sendCmd()">ENVIAR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gravação -->
+  <div class="card">
+    <div class="card-header">GRAVAÇÃO CSV</div>
+    <div class="control-body">
+      <div class="input-row">
+        <label>Nome</label>
+        <input type="text" id="recName" value="experimento_mobile">
+      </div>
+      <div class="rec-row">
+        <button class="btn btn-green" id="recStart" onclick="startRec()">⏺ INICIAR</button>
+        <button class="btn btn-red"   id="recStop"  onclick="stopRec()" disabled>⏹ PARAR</button>
+        <div style="flex:1"></div>
+        <div class="rec-status" id="recStatus">
+          <div class="rec-dot"></div><span>Parado</span>
+        </div>
+      </div>
+      <div style="display:flex;align-items:baseline;gap:6px;">
+        <span style="font-size:11px;color:var(--dim);">Registros:</span>
+        <span class="rec-count" id="recCount">0</span>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+  // ── CONFIG FIXA ────────────────────────────────────────────
+  const DEFAULT_URL   = "wss://monitoracontrolaesp32-production.up.railway.app";
+  const DEFAULT_TOKEN = "neymarnacopa";
+  // ───────────────────────────────────────────────────────────
+
+  const LS_URL   = "buck_relay_url";
+  const LS_TOKEN = "buck_relay_token";
+
+  // Preenche os campos com os valores fixos (podem ser editados na tela)
+  document.getElementById("relayUrl").value   = localStorage.getItem(LS_URL)   || DEFAULT_URL;
+  document.getElementById("relayToken").value = localStorage.getItem(LS_TOKEN) || DEFAULT_TOKEN;
+
+  let ws = null;
+  let reconnTimer = null;
+
+  function getConfig() {
+    const url   = document.getElementById("relayUrl").value.trim();
+    const token = document.getElementById("relayToken").value.trim();
+    if (url)   localStorage.setItem(LS_URL,   url);
+    if (token) localStorage.setItem(LS_TOKEN, token);
+    return { url, token };
+  }
+
+  function connect() {
+    const { url, token } = getConfig();
+    if (!url || !token) {
+      setOverlay(true, "Configure a URL e o token do relay");
+      return;
+    }
+    if (ws) { ws.onclose = null; ws.close(); }
+
+    const wsUrl = `${url}/sub?token=${encodeURIComponent(token)}`;
+    setOverlay(true, "Aguarde enquanto conecta ao servidor...", "Conectando...");
+    ws = new WebSocket(wsUrl);
+
+    ws.onopen = () => {
+      setOverlay(false);
+      setRelayStatus("ok", "● ONLINE");
+      toast("✓ Conectado ao relay");
+    };
+    ws.onmessage = e => {
+      try { updateUI(JSON.parse(e.data)); } catch {}
+    };
+    ws.onclose = () => {
+      setRelayStatus("err", "● OFFLINE");
+      setOverlay(true, "Conexão perdida — reconectando em 5s...", "Reconectando...");
+      setStatusBadge("off", "OFFLINE");
+      clearTimeout(reconnTimer);
+      reconnTimer = setTimeout(connect, 5000);
+    };
+    ws.onerror = () => ws.close();
+  }
+
+  function reconnect() {
+    clearTimeout(reconnTimer);
+    connect();
+  }
+
+  function send(obj) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(obj));
+      return true;
+    }
+    toast("❌ Sem conexão com o relay");
+    return false;
+  }
+
+  // ── UI ─────────────────────────────────────────────────────
+
+  function updateUI(d) {
+    const esp = d.connected?.esp32;
+    const ard = d.connected?.arduino;
+    document.getElementById("espInd").style.color = esp ? "var(--green)" : "var(--red)";
+    document.getElementById("ardInd").style.color = ard ? "var(--green)" : "var(--red)";
+    if (esp && ard)      setStatusBadge("ok",   "CONECTADO");
+    else if (esp || ard) setStatusBadge("half", "PARCIAL");
+    else                 setStatusBadge("off",  "OFFLINE");
+
+    set("vout", d.vout, 3);
+    set("vref", d.vref, 2);
+    set("duty", d.duty != null ? (d.duty * 100).toFixed(1) : null);
+    set("v_in",  d.v_in,  2);
+    set("v_out", d.v_out, 2);
+    set("i_in",  d.i_in,  2);
+    set("i_out", d.i_out, 2);
+    set("temp",  d.temp,  1);
+    set("h2",    d.h2,    1);
+
+    document.getElementById("p_in").textContent  = d.p_in  != null ? d.p_in.toFixed(2)  + " W" : "— W";
+    document.getElementById("p_out").textContent = d.p_out != null ? d.p_out.toFixed(2) + " W" : "— W";
+    const eff = d.eff ?? null;
+    document.getElementById("eff").textContent  = eff != null ? eff.toFixed(1) : "—";
+    document.getElementById("eff2").textContent = eff != null ? eff.toFixed(1) + "%" : "—%";
+    const ring = document.getElementById("effRing");
+    const pct  = eff != null ? Math.min(Math.max(eff, 0), 100) : 0;
+    ring.style.strokeDashoffset = 283 - (283 * pct / 100);
+    ring.style.stroke = eff > 80 ? "var(--green)" : eff > 50 ? "var(--yellow)" : "var(--red)";
+
+    const rec = d.recording;
+    document.getElementById("recStart").disabled = rec;
+    document.getElementById("recStop").disabled  = !rec;
+    const rs = document.getElementById("recStatus");
+    if (rec) {
+      rs.className = "rec-status recording";
+      rs.innerHTML = '<div class="rec-dot"></div><span>GRAVANDO</span>';
+    } else {
+      rs.className = "rec-status";
+      rs.innerHTML = '<div class="rec-dot"></div><span>Parado</span>';
+    }
+    document.getElementById("recCount").textContent = d.rec_count ?? 0;
+  }
+
+  function set(id, val, dec) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const unit = el.querySelector(".metric-unit");
+    const uh   = unit ? unit.outerHTML : "";
+    el.innerHTML = (val == null || isNaN(val))
+      ? "—" + uh
+      : (dec != null ? Number(val).toFixed(dec) : val) + uh;
+  }
+
+  function setStatusBadge(cls, text) {
+    document.getElementById("statusBadge").className = "status-badge " + cls;
+    document.getElementById("statusText").textContent = text;
+  }
+
+  function setRelayStatus(cls, text) {
+    const el = document.getElementById("relayStatus");
+    el.className = "relay-status " + cls;
+    el.textContent = text;
+  }
+
+  function setOverlay(show, msg, title) {
+    document.getElementById("overlay").classList.toggle("show", show);
+    if (msg)   document.getElementById("overlayMsg").textContent   = msg;
+    if (title) document.getElementById("overlayTitle").textContent = title;
+  }
+
+  // ── Comandos ───────────────────────────────────────────────
+
+  function sendVref() {
+    const v = parseFloat(document.getElementById("vrefInput").value);
+    if (isNaN(v)) { toast("Digite um valor numérico"); return; }
+    if (send({ cmd: "set_vref", value: v })) toast(`→ Vref = ${v} V`);
+  }
+  function sendCmd() {
+    const t = document.getElementById("cmdInput").value.trim();
+    if (!t) return;
+    if (send({ cmd: "send_raw", value: t })) {
+      toast(`→ ${t}`);
+      document.getElementById("cmdInput").value = "";
+    }
+  }
+  function startRec() {
+    const n = document.getElementById("recName").value.trim() || "experimento_mobile";
+    if (send({ cmd: "start_rec", name: n })) toast("⏺ Gravação iniciada");
+  }
+  function stopRec() {
+    if (send({ cmd: "stop_rec" })) toast("⏹ Gravação encerrada");
+  }
+
+  document.getElementById("vrefInput").addEventListener("keydown", e => { if (e.key==="Enter") sendVref(); });
+  document.getElementById("cmdInput").addEventListener("keydown",  e => { if (e.key==="Enter") sendCmd(); });
+
+  // ── Toast ──────────────────────────────────────────────────
+
+  let toastTimer;
+  function toast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2500);
+  }
+
+  // ── Boot ───────────────────────────────────────────────────
+  // Só conecta automaticamente se já houver configuração salva
+  const savedUrl   = localStorage.getItem(LS_URL)   || "";
+  const savedToken = localStorage.getItem(LS_TOKEN) || "";
+  if (savedUrl && savedToken) {
+    connect();
+  } else {
+    toast("⚙️ Configure a URL e o token do relay para conectar");
+  }
+</script>
+</body>
+</html>
